@@ -1,14 +1,28 @@
+import logging
+
 import cv2
 import numpy as np
 from .ocr import recognize_digits_parallel
 
+logger = logging.getLogger(__name__)
+
+# Side of the straightened grid in pixels. A multiple of 9, so cells don't drift,
+# and large enough (50 px per cell) for thin strokes to survive clean_cell.
+WARPED_SIZE = 450
+
+
+class ScanError(ValueError):
+    """The uploaded image can't be read as a Sudoku grid."""
+
+
 def preprocess_image(file):
     # Convert uploaded file to OpenCV image
     file_bytes = np.frombuffer(file.read(), np.uint8)
-    img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+    # imdecode raises on an empty buffer instead of returning None
+    img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR) if file_bytes.size else None
 
     if img is None:
-        raise ValueError("Invalid image")
+        raise ScanError("Invalid image")
 
     # Convert to grayscale
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -36,7 +50,7 @@ def find_largest_contour(thresh):
     )
 
     if not contours:
-        raise ValueError("No contours found")
+        raise ScanError("No Sudoku grid found in the image")
 
     # Filter for contours that could be the Sudoku grid
     # A Sudoku grid should be large and roughly square
@@ -74,7 +88,7 @@ def get_corners(contour):
         # Try a slightly different approximation if 4 corners not found
         approx = cv2.approxPolyDP(contour, 0.05 * perimeter, True)
         if len(approx) != 4:
-            raise ValueError(f"Could not find 4 corners, found {len(approx)}")
+            raise ScanError(f"Could not find the grid's 4 corners, found {len(approx)}")
 
     return approx
 
@@ -96,17 +110,7 @@ def warp_perspective(image, corners):
     rect = order_points(corners)
     (tl, tr, br, bl) = rect
 
-    width = max(
-        int(np.linalg.norm(br - bl)),
-        int(np.linalg.norm(tr - tl))
-    )
-    height = max(
-        int(np.linalg.norm(tr - br)),
-        int(np.linalg.norm(tl - bl))
-    )
-
-    # Use a fixed size for the warped image to make cell splitting consistent
-    side = max(width, height)
+    side = WARPED_SIZE
     dst = np.array([
         [0, 0],
         [side - 1, 0],
@@ -171,14 +175,11 @@ def clean_cell(cell):
 
     largest = max(contours, key=cv2.contourArea)
     
-    # Debug for a specific cell that we expect to have a digit
-    # if h > 0: # just to have access to i, j if we passed them, but we don't.
-    
     # Relaxed HEURISTICS:
     area = cv2.contourArea(largest)
     x, y, w_box, h_box = cv2.boundingRect(largest)
     
-    if area < (h * w * 0.03): # Relaxed from 0.05
+    if area < (h * w * 0.02):  # a thin "1" covers under 3% of the cell
         return None
 
     if h_box < (h * 0.25): # Relaxed from 0.3
@@ -212,10 +213,6 @@ def clean_cell(cell):
 
     return canvas
 
-def is_cell_empty(cell):
-    # This is now handled within clean_cell returning None
-    return cell is None
-
 def extract_board(cells):
     non_empty_cells = []
 
@@ -223,13 +220,9 @@ def extract_board(cells):
         for j in range(9):
             cleaned = clean_cell(cells[i][j])
             if cleaned is not None:
-                print(f"Cell {i},{j} detected as NON-EMPTY")
                 non_empty_cells.append((i, j, cleaned))
-            else:
-                # print(f"Cell {i},{j} detected as EMPTY")
-                pass
 
-    print(f"Total non-empty cells found: {len(non_empty_cells)}")
+    logger.debug("Non-empty cells found: %d", len(non_empty_cells))
     # Use parallel OCR for non-empty cells
     board = recognize_digits_parallel(non_empty_cells)
 

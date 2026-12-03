@@ -1,25 +1,108 @@
 # Sudoku Solver (Image-Based)
 
-A web application that takes an image of a Sudoku puzzle and returns the solved grid.
-
-## Features
-- Solve Sudoku from grid input
-- (Upcoming) Solve Sudoku from image
-- Clean backend architecture (Flask)
+A Flask API that reads a Sudoku puzzle from an image and solves it. The web frontend is not built yet.
 
 ## Tech Stack
-- Backend: Flask (Python)
-- Image Processing: OpenCV (planned)
-- OCR: Tesseract / CNN (planned)
-- Frontend: HTML + JS (planned)
+- Backend: Flask
+- Image processing: OpenCV
+- Digit recognition: a small CNN in PyTorch, trained on printed digits (Chars74K) and handwriting (MNIST)
+
+## Setup
+
+```bash
+python3 -m venv venv
+```
+
+```bash
+source venv/bin/activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+## Run
+
+The server and the tests run from `backend/`.
+
+```bash
+cd backend && python main.py
+```
+
+The API listens on port 5000. On macOS, AirPlay Receiver may already be using that port.
+Set `FLASK_DEBUG=1` to turn on Flask's debugger. Leave it off on a shared network.
 
 ## API
 
-### Solve Sudoku
-POST /api/sudoku/solve
+A **board** is a 9x9 list of integers: 0 is an empty cell, 1-9 are digits. Rows and columns are numbered from 0.
 
-Request:
+Scanning and solving are separate steps, so that misread digits can be corrected before solving.
+
+### Scan an image
+
+`POST /api/sudoku/scan` with a multipart form field named `image`.
+
+```bash
+curl -F image=@data/sample_sudoku.jpg http://localhost:5000/api/sudoku/scan
+```
+
 ```json
-{
-  "board": [[...]]
-}
+{"status": "success", "board": [[0, 3, 0, 0, 0, 0, 0, 4, 0], "..."]}
+```
+
+### Solve a board
+
+`POST /api/sudoku/solve` with JSON:
+
+```json
+{"board": [[5, 3, 0, 0, 7, 0, 0, 0, 0], "... 8 more rows"]}
+```
+
+Response:
+
+```json
+{"status": "success", "solution": [[5, 3, 4, 6, 7, 8, 9, 1, 2], "..."]}
+```
+
+### Errors
+
+Every error from these two endpoints has this form:
+
+```json
+{"status": "error", "message": "..."}
+```
+
+| Status | Meaning |
+|---|---|
+| 400 | Bad request: invalid JSON or board shape, no file, unreadable image, or no grid or digits found |
+| 422 | The board can't be solved |
+| 500 | Server error (details are in the server log) |
+
+If two givens clash (same digit in a row, column or 3x3 box), the 422 response also lists them:
+
+```json
+{"status": "error", "message": "...", "conflicts": [{"row": 0, "col": 0, "value": 5}, {"row": 0, "col": 1, "value": 5}]}
+```
+
+## Tests
+
+```bash
+cd backend && python -m pytest tests -v
+```
+
+To see the intermediate images of a scan (saved to a temporary folder):
+
+```bash
+cd backend && python debug_scan.py ../data/sample_sudoku.jpg --debug
+```
+
+## Retraining the digit model
+
+The trained weights are in `backend/app/services/digit_model.pth`, so this is only needed to change the model.
+
+1. Download [EnglishFnt.tgz](https://info-ee.surrey.ac.uk/CVSSP/demos/chars74k/EnglishFnt.tgz) (about 50 MB, from the Chars74K dataset) into `data/chars74k/`.
+2. Train. MNIST is downloaded to `data/` if it isn't there already.
+
+```bash
+cd backend && python -m app.services.train_cnn
+```

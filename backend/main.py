@@ -1,3 +1,5 @@
+import os
+
 from flask import Flask, jsonify
 from app.routes.sudoku_routes import sudoku_bp
 
@@ -21,4 +23,6 @@ def create_app():
 if __name__ == "__main__":
     app = create_app()
     # In production, use a proper WSGI server like gunicorn
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # The debugger can run code, so it stays off unless FLASK_DEBUG=1
+    debug = os.environ.get("FLASK_DEBUG", "0").lower() in ("1", "true")
+    app.run(host="0.0.0.0", port=5000, debug=debug)

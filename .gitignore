@@ -37,3 +37,7 @@ build/
 # Images generated during testing
 *.jpg
 *.png
+
+# Labelled sample used by the scan test
+!data/sample_sudoku.jpg
+!data/sample_sudoku.json
