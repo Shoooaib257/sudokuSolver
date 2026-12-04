@@ -102,13 +102,42 @@ function setBusy(busy) {
 // POST to the API. Resolves to {ok, status, body}; body is the parsed JSON.
 async function post(url, options) {
     setBusy(true);
+    let response;
     try {
-        const response = await fetch(url, { method: "POST", ...options });
-        return { ok: response.ok, status: response.status, body: await response.json() };
+        response = await fetch(url, { method: "POST", ...options });
     } catch {
         return { ok: false, status: 0, body: { message: "Could not reach the server." } };
     } finally {
         setBusy(false);
+    }
+    try {
+        return { ok: response.ok, status: response.status, body: await response.json() };
+    } catch {
+        // For example the hosting platform's own error page
+        return { ok: false, status: response.status, body: { message: `The server returned an error (${response.status}).` } };
+    }
+}
+
+// Longest side of the photo sent to the server. Scanning works on a 900 px
+// copy anyway, and this keeps uploads far below the 4 MB limit.
+const UPLOAD_MAX_SIDE = 1600;
+
+// Re-encode the photo as a JPEG no larger than UPLOAD_MAX_SIDE. This also
+// converts formats the server can't read, such as iPhone HEIC photos, when
+// the browser can decode them. Returns the original file if it can't.
+async function shrinkPhoto(file) {
+    try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+        const scale = Math.min(1, UPLOAD_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+        return blob || file;
+    } catch {
+        return file;
     }
 }
 
@@ -131,7 +160,7 @@ async function scan() {
     showMessage("Reading the photo…");
 
     const form = new FormData();
-    form.append("image", file);
+    form.append("image", await shrinkPhoto(file), "photo.jpg");
     // Lets the same file be chosen again
     photo.value = "";
 

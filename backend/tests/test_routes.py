@@ -148,7 +148,7 @@ def test_scan_hides_internal_errors(client, monkeypatch):
 
 def test_missing_model_raises(monkeypatch, tmp_path):
     monkeypatch.setattr(ocr, "_model", None)
-    monkeypatch.setattr(ocr, "MODEL_PATH", str(tmp_path / "missing.pth"))
+    monkeypatch.setattr(ocr, "MODEL_PATH", str(tmp_path / "missing.npz"))
 
     with pytest.raises(FileNotFoundError):
         ocr.recognize_digits_parallel([(0, 0, np.zeros((28, 28), np.uint8))])

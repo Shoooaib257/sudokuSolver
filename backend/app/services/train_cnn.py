@@ -15,7 +15,7 @@ import torch.optim as optim
 import torchvision
 import torchvision.transforms as transforms
 
-from .digit_model import MEAN, MODEL_PATH, STD, DigitCNN, normalize
+from .digit_model import MEAN, MODEL_PATH, NUM_CLASSES, STD, WEIGHT_NAMES, normalize
 from .image_processor import clean_cell
 
 DATA_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "data"))
@@ -29,6 +29,36 @@ SAMPLE_DIRS = {digit: f"English/Fnt/Sample{digit + 1:03d}" for digit in range(1,
 VARIANTS_PER_GLYPH = 6
 EPOCHS = 10
 SEED = 0
+
+
+
+class DigitCNN(nn.Module):
+    """Training-time definition. digit_model.predict_proba must match its forward pass."""
+
+    def __init__(self):
+        super().__init__()
+        self.conv1 = nn.Conv2d(1, 32, kernel_size=3, padding=1)
+        self.conv2 = nn.Conv2d(32, 64, kernel_size=3, padding=1)
+        self.pool = nn.MaxPool2d(2, 2)
+        self.fc1 = nn.Linear(64 * 7 * 7, 128)
+        self.fc2 = nn.Linear(128, NUM_CLASSES)
+        self.dropout = nn.Dropout(0.2)
+        self.relu = nn.ReLU()
+
+    def forward(self, x):
+        x = self.pool(self.relu(self.conv1(x)))
+        x = self.pool(self.relu(self.conv2(x)))
+        x = x.view(-1, 64 * 7 * 7)
+        x = self.relu(self.fc1(x))
+        x = self.dropout(x)
+        x = self.fc2(x)
+        return x
+
+
+def save_weights(model, path=MODEL_PATH):
+    """Save the weights as NumPy arrays, the format the app loads."""
+    state = model.cpu().state_dict()
+    np.savez(path, **{name: state[name].numpy() for name in WEIGHT_NAMES})
 
 
 def extract_chars74k():
@@ -180,7 +210,7 @@ def train_and_save_model(model_path=MODEL_PATH):
     print(f"Held-out accuracy, MNIST: {accuracy(model, mnist_test, device):.4f}")
 
     print(f"Saving model to {model_path}...")
-    torch.save(model.cpu().state_dict(), model_path)
+    save_weights(model, model_path)
     print("Training complete.")
 
 

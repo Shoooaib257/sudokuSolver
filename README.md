@@ -5,7 +5,7 @@ A web app that reads a Sudoku puzzle from a photo and solves it: a Flask API plu
 ## Tech Stack
 - Backend: Flask
 - Image processing: OpenCV
-- Digit recognition: a small CNN in PyTorch, trained on printed digits (Chars74K) and handwriting (MNIST)
+- Digit recognition: a small CNN trained in PyTorch on printed digits (Chars74K) and handwriting (MNIST). The app runs it with NumPy, so PyTorch is only needed for training.
 
 ## Setup
 
@@ -18,8 +18,10 @@ source venv/bin/activate
 ```
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
+
+`requirements.txt` lists only what the app needs to run. `requirements-dev.txt` adds pytest and PyTorch, for the tests and retraining.
 
 ## Run
 
@@ -33,6 +35,16 @@ Then open http://localhost:5000: scan a photo, correct any misread digits, and s
 
 The server listens on port 5000. On macOS, AirPlay Receiver may already be using that port.
 Set `FLASK_DEBUG=1` to turn on Flask's debugger. Leave it off on a shared network.
+
+## Deploying to Vercel
+
+The repo is set up for Vercel. Import it at vercel.com (**Add New → Project**) and deploy; there's nothing to configure.
+
+- `index.py` exposes the Flask app, `public/` is served as static files, and `.python-version` selects Python 3.14.
+- Vercel installs only `requirements.txt` (about 190 MB, under the 500 MB limit for Python functions).
+- `vercel.json` keeps tests, sample data, plans and training code out of the deployed function.
+- Requests are limited to 4.5 MB, so the page shrinks photos to 1600 px JPEGs before uploading. The API itself rejects uploads over 4 MB.
+- The deployed site is public and has no rate limiting.
 
 ## API
 
@@ -108,7 +120,7 @@ cd backend && python debug_scan.py ../data/sample_sudoku.jpg --debug
 
 ## Retraining the digit model
 
-The trained weights are in `backend/app/services/digit_model.pth`, so this is only needed to change the model.
+The trained weights are in `backend/app/services/digit_model.npz`, so this is only needed to change the model. Training needs `requirements-dev.txt`.
 
 1. Download [EnglishFnt.tgz](https://info-ee.surrey.ac.uk/CVSSP/demos/chars74k/EnglishFnt.tgz) (about 50 MB, from the Chars74K dataset) into `data/chars74k/`.
 2. Train. MNIST is downloaded to `data/` if it isn't there already.

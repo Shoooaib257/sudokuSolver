@@ -41,3 +41,6 @@ build/
 # Labelled sample used by the scan test
 !data/sample_sudoku.jpg
 !data/sample_sudoku.json
+
+# Vercel CLI
+.vercel/

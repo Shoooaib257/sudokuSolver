@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "index.py": {
+      "excludeFiles": "{data/**,plans/**,backend/tests/**,backend/debug_scan.py,backend/app/services/train_cnn.py,requirements-dev.txt}"
+    }
+  }
+}
