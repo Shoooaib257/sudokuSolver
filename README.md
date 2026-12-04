@@ -75,13 +75,19 @@ Every error from these two endpoints has this form:
 | Status | Meaning |
 |---|---|
 | 400 | Bad request: invalid JSON or board shape, no file, unreadable image, or no grid or digits found |
-| 422 | The board can't be solved, or is too hard to solve within the time limit |
+| 422 | The board has no solution, more than one solution, or is too hard to solve within the time limit |
 | 500 | Server error (details are in the server log) |
 
 If two givens clash (same digit in a row, column or 3x3 box), the 422 response also lists them:
 
 ```json
 {"status": "error", "message": "...", "conflicts": [{"row": 0, "col": 0, "value": 5}, {"row": 0, "col": 1, "value": 5}]}
+```
+
+If the puzzle has more than one solution (often a sign that the scan missed a digit), the 422 response includes one of them:
+
+```json
+{"status": "error", "message": "The puzzle has more than one solution. Check for missing digits.", "example_solution": [[...], "..."]}
 ```
 
 ## Tests

@@ -6,6 +6,7 @@ import pytest
 
 from app.routes import sudoku_routes
 from app.services import ocr
+from app.utils.helpers import find_conflicts
 from main import create_app
 
 from .boards import HARD_UNSOLVABLE, PUZZLE, SOLUTION, empty_board, unsolvable_board
@@ -66,6 +67,25 @@ def test_solve_conflicting_givens(client):
 def test_solve_unsolvable(client):
     body = assert_error(solve(client, unsolvable_board()), 422)
     assert "conflicts" not in body
+
+
+
+def test_solve_rejects_multiple_solutions(client):
+    board = [row[:] for row in SOLUTION]
+    # These four cells hold 6 and 7 in a rectangle, so they can swap
+    for row, col in ((0, 3), (0, 4), (3, 3), (3, 4)):
+        board[row][col] = 0
+
+    body = assert_error(solve(client, board), 422)
+
+    example = body["example_solution"]
+    assert find_conflicts(example) == []
+    assert all(given in (0, value) for given_row, row in zip(board, example) for given, value in zip(given_row, row))
+
+
+def test_solve_rejects_empty_board(client):
+    body = assert_error(solve(client, empty_board()), 422)
+    assert "example_solution" in body
 
 
 def test_solve_gives_up_on_hopeless_board(client):

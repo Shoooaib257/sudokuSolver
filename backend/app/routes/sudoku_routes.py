@@ -1,8 +1,9 @@
 import logging
+from itertools import islice
 
 from flask import Blueprint, request, jsonify
 
-from app.services.solver import SolveLimitError, solve_sudoku
+from app.services.solver import SolveLimitError, iter_solutions
 from app.services.image_processor import ScanError, decode_image, find_grid_corners, warp_perspective, split_cells, extract_board
 from app.utils.helpers import is_valid_sudoku_board, find_conflicts
 
@@ -37,17 +38,25 @@ def solve():
         return error("The board has conflicting givens.", 422, conflicts=conflicts)
 
     try:
-        # solve_sudoku modifies its argument in place, so pass it a copy
-        solution = solve_sudoku([row[:] for row in board])
+        # Look for a second solution too: a proper puzzle has exactly one, and
+        # more usually means the scan missed a digit
+        solutions = list(islice(iter_solutions(board), 2))
     except SolveLimitError:
         return error("The puzzle is too hard to solve within the time limit.", 422)
 
-    if solution is None:
+    if not solutions:
         return error("The provided Sudoku puzzle has no valid solution.", 422)
+
+    if len(solutions) > 1:
+        return error(
+            "The puzzle has more than one solution. Check for missing digits.",
+            422,
+            example_solution=solutions[0],
+        )
 
     return jsonify({
         "status": "success",
-        "solution": solution
+        "solution": solutions[0]
     })
 
 
