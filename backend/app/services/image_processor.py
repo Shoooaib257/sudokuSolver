@@ -10,13 +10,16 @@ logger = logging.getLogger(__name__)
 # and large enough (50 px per cell) for thin strokes to survive clean_cell.
 WARPED_SIZE = 450
 
+# Grid detection runs on a copy whose longer side is at most this
+DETECTION_MAX_SIDE = 900
+
 
 class ScanError(ValueError):
     """The uploaded image can't be read as a Sudoku grid."""
 
 
-def preprocess_image(file):
-    # Convert uploaded file to OpenCV image
+def decode_image(file):
+    """Read an uploaded file into a colour OpenCV image."""
     file_bytes = np.frombuffer(file.read(), np.uint8)
     # imdecode raises on an empty buffer instead of returning None
     img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR) if file_bytes.size else None
@@ -24,14 +27,18 @@ def preprocess_image(file):
     if img is None:
         raise ScanError("Invalid image")
 
-    # Convert to grayscale
+    return img
+
+
+def threshold(img):
+    """Binary image with lines and digits white on black."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
     # Blur to reduce noise
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
 
     # Adaptive threshold (important for varying lighting)
-    thresh = cv2.adaptiveThreshold(
+    return cv2.adaptiveThreshold(
         blur,
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
@@ -40,7 +47,17 @@ def preprocess_image(file):
         2
     )
 
-    return thresh
+
+def find_grid_corners(img):
+    """Return the grid's 4 corners, in the coordinates of the full-size image."""
+    # The blur and threshold windows are a few pixels wide, so on a large image
+    # thick lines turn hollow. Detect on a shrunk copy instead.
+    scale = min(1.0, DETECTION_MAX_SIDE / max(img.shape[:2]))
+    small = img if scale == 1.0 else cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+    corners = get_corners(find_largest_contour(threshold(small)))
+
+    return (corners / scale).astype(np.float32)
 
 def find_largest_contour(thresh):
     contours, _ = cv2.findContours(

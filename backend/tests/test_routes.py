@@ -93,7 +93,7 @@ def test_scan_hides_internal_errors(client, monkeypatch):
     def fail(file):
         raise RuntimeError("secret detail")
 
-    monkeypatch.setattr(sudoku_routes, "preprocess_image", fail)
+    monkeypatch.setattr(sudoku_routes, "decode_image", fail)
 
     body = assert_error(scan(client, b"anything"), 500)
 

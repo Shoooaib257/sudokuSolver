@@ -1,11 +1,9 @@
 import logging
 
-import cv2
-import numpy as np
 from flask import Blueprint, request, jsonify
 
 from app.services.solver import solve_sudoku
-from app.services.image_processor import ScanError, preprocess_image, find_largest_contour, get_corners, warp_perspective, split_cells, extract_board
+from app.services.image_processor import ScanError, decode_image, find_grid_corners, warp_perspective, split_cells, extract_board
 from app.utils.helpers import is_valid_sudoku_board, find_conflicts
 
 logger = logging.getLogger(__name__)
@@ -62,15 +60,9 @@ def scan():
     file = request.files["image"]
 
     try:
-        # Pipeline: Preprocess -> Find Grid -> Warp -> Split -> Extract
-        thresh = preprocess_image(file)
-        contour = find_largest_contour(thresh)
-        corners = get_corners(contour)
-
-        # preprocess_image consumed the stream; re-read the colour original
-        file.seek(0)
-        file_bytes = np.frombuffer(file.read(), np.uint8)
-        original = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+        # Pipeline: Decode -> Find Grid -> Warp -> Split -> Extract
+        original = decode_image(file)
+        corners = find_grid_corners(original)
 
         warped = warp_perspective(original, corners)
         cells = split_cells(warped)

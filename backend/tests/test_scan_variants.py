@@ -20,11 +20,8 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 pytestmark = pytest.mark.skipif(not os.path.exists(MODEL_PATH), reason="digit model not trained")
 
 # Remove a name from here when its failure is fixed (strict xfail forces this)
-LARGE_IMAGE = "plan 002: grid detection fails on large images"
 SURROUNDINGS = "plan 003: the outermost shape is taken as the grid"
 KNOWN_FAILURES = {
-    "side_1800": LARGE_IMAGE,
-    "side_2700": LARGE_IMAGE,
     "page_frame": SURROUNDINGS,
     "grey_desk": SURROUNDINGS,
     "grey_desk_large": SURROUNDINGS,

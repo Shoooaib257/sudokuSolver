@@ -9,13 +9,13 @@ import os
 import tempfile
 
 import cv2
+import numpy as np
 
 from app.services.image_processor import (
     clean_cell,
+    decode_image,
     extract_board,
-    find_largest_contour,
-    get_corners,
-    preprocess_image,
+    find_grid_corners,
     split_cells,
     warp_perspective,
 )
@@ -28,17 +28,16 @@ def main():
     args = parser.parse_args()
 
     with open(args.image, "rb") as f:
-        thresh = preprocess_image(f)
+        original = decode_image(f)
 
-    original = cv2.imread(args.image)
-    contour = find_largest_contour(thresh)
-    warped = warp_perspective(original, get_corners(contour))
+    corners = find_grid_corners(original)
+    warped = warp_perspective(original, corners)
     cells = split_cells(warped)
 
     if args.debug:
         out = tempfile.mkdtemp(prefix="sudoku_debug_")
-        outlined = cv2.drawContours(original.copy(), [contour], -1, (0, 255, 0), 3)
-        for name, img in (("thresh", thresh), ("contour", outlined), ("warped", warped)):
+        outlined = cv2.polylines(original.copy(), [corners.astype(np.int32)], True, (0, 255, 0), 3)
+        for name, img in (("corners", outlined), ("warped", warped)):
             cv2.imwrite(os.path.join(out, f"{name}.png"), img)
         for r in range(9):
             for c in range(9):
