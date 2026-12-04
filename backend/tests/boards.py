@@ -35,3 +35,17 @@ def unsolvable_board():
     board[0] = [0, 1, 2, 3, 4, 5, 6, 7, 8]
     board[1][0] = 9
     return board
+
+
+def board_from_string(text):
+    """81 characters, row by row; '.' is an empty cell."""
+    return [[0 if ch == "." else int(ch) for ch in text[i:i + 9]] for i in range(0, 81, 9)]
+
+
+# Both are very slow for a solver that fills cells in reading order
+HARD_PUZZLE = board_from_string(
+    "..............3.85..1.2.......5.7.....4...1...9.......5......73..2.1........4...9"
+)
+HARD_UNSOLVABLE = board_from_string(
+    ".....5.8....6.1.43..........1.5........1.6...3.......553.....61........4........."
+)

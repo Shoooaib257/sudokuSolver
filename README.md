@@ -75,7 +75,7 @@ Every error from these two endpoints has this form:
 | Status | Meaning |
 |---|---|
 | 400 | Bad request: invalid JSON or board shape, no file, unreadable image, or no grid or digits found |
-| 422 | The board can't be solved |
+| 422 | The board can't be solved, or is too hard to solve within the time limit |
 | 500 | Server error (details are in the server log) |
 
 If two givens clash (same digit in a row, column or 3x3 box), the 422 response also lists them:

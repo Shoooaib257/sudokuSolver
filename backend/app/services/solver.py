@@ -1,86 +1,100 @@
-from typing import List, Optional, Tuple
+from typing import Iterator, List, Optional
 
 # Type alias for a 9x9 Sudoku board
 SudokuBoard = List[List[int]]
 
-def is_valid(board: SudokuBoard, row: int, col: int, num: int) -> bool:
+# Bits 1-9 set: every digit is still possible
+ALL_DIGITS = 0b1111111110
+
+# The search gives up after placing this many digits. Real puzzles need far
+# fewer; the limit stops a crafted board from tying up the server.
+MAX_STEPS = 500_000
+
+
+class SolveLimitError(Exception):
+    """The search placed MAX_STEPS digits without finishing."""
+
+
+def iter_solutions(board: SudokuBoard, max_steps: int = MAX_STEPS) -> Iterator[SudokuBoard]:
     """
-    Check if placing num in board[row][col] is valid according to Sudoku rules.
-    
-    Args:
-        board: The 9x9 Sudoku grid.
-        row: Row index (0-8).
-        col: Column index (0-8).
-        num: Number to place (1-9).
-        
-    Returns:
-        True if valid, False otherwise.
+    Yield every solution of a board, as new boards. The input is not changed.
+    Raises SolveLimitError once more than max_steps digits have been placed.
+
+    The givens must not conflict with each other (see helpers.find_conflicts).
+    Digits used in each row, column and box are kept as bit masks (bit d set
+    means digit d is used), and the search always fills the empty cell with
+    the fewest possible digits next.
     """
-    # Check row: 'num' must not already exist in the row
-    if num in board[row]:
-        return False
+    grid = [row[:] for row in board]
+    rows, cols, boxes = [0] * 9, [0] * 9, [0] * 9
+    empty = []
+    steps = 0
 
-    # Check column: 'num' must not already exist in the column
-    for r in range(9):
-        if board[r][col] == num:
-            return False
-
-    # Check 3x3 subgrid: 'num' must not already exist in the box
-    box_start_row, box_start_col = 3 * (row // 3), 3 * (col // 3)
-    for r in range(box_start_row, box_start_row + 3):
-        for c in range(box_start_col, box_start_col + 3):
-            if board[r][c] == num:
-                return False
-
-    return True
-
-
-def find_empty_cell(board: SudokuBoard) -> Optional[Tuple[int, int]]:
-    """
-    Find an empty cell (represented by 0) in the Sudoku board.
-    
-    Returns:
-        A tuple (row, col) of the first empty cell found, or None if the board is full.
-    """
     for r in range(9):
         for c in range(9):
-            if board[r][c] == 0:
-                return r, c
-    return None
+            b = 3 * (r // 3) + c // 3
+            if grid[r][c] == 0:
+                empty.append((r, c, b))
+            else:
+                bit = 1 << grid[r][c]
+                rows[r] |= bit
+                cols[c] |= bit
+                boxes[b] |= bit
+
+    def search():
+        nonlocal steps
+        if not empty:
+            yield [row[:] for row in grid]
+            return
+
+        # Pick the empty cell with the fewest possible digits
+        best_index, best_options, best_count = 0, 0, 10
+        for index, (r, c, b) in enumerate(empty):
+            options = ALL_DIGITS & ~(rows[r] | cols[c] | boxes[b])
+            count = bin(options).count("1")
+            if count < best_count:
+                best_index, best_options, best_count = index, options, count
+                if count <= 1:
+                    break
+
+        cell = empty.pop(best_index)
+        r, c, b = cell
+        options = best_options
+        while options:
+            bit = options & -options  # lowest remaining digit
+            options -= bit
+
+            steps += 1
+            if steps > max_steps:
+                raise SolveLimitError()
+
+            grid[r][c] = bit.bit_length() - 1
+            rows[r] |= bit
+            cols[c] |= bit
+            boxes[b] |= bit
+
+            yield from search()
+
+            rows[r] ^= bit
+            cols[c] ^= bit
+            boxes[b] ^= bit
+
+        grid[r][c] = 0
+        empty.insert(best_index, cell)
+
+    yield from search()
 
 
 def solve_sudoku(board: SudokuBoard) -> Optional[SudokuBoard]:
     """
-    Solve the Sudoku board using backtracking.
-    
-    The board is modified in-place.
-    
-    Args:
-        board: The 9x9 Sudoku grid to solve.
-        
-    Returns:
-        The solved board if a solution exists, otherwise None.
+    Solve the board in place and return it. If there is no solution, return
+    None and leave the board unchanged. Raises SolveLimitError if the search
+    gives up.
     """
-    # Optimization: Scan the board for the next empty cell (0)
-    # For further optimization, we could pass the last found empty cell's 
-    # position to the next recursive call to avoid re-scanning from the top.
-    empty_cell = find_empty_cell(board)
-    
-    # If no empty cell is found, the board is solved
-    if not empty_cell:
-        return board
-    
-    row, col = empty_cell
+    solution = next(iter_solutions(board), None)
+    if solution is None:
+        return None
 
-    for num in range(1, 10):
-        if is_valid(board, row, col, num):
-            board[row][col] = num
-
-            # Recursively try to solve the rest of the board
-            if solve_sudoku(board):
-                return board
-
-            # Backtrack: reset the cell if no solution is found with 'num'
-            board[row][col] = 0
-
-    return None
+    for row, solved_row in zip(board, solution):
+        row[:] = solved_row
+    return board

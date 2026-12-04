@@ -2,7 +2,7 @@ import logging
 
 from flask import Blueprint, request, jsonify
 
-from app.services.solver import solve_sudoku
+from app.services.solver import SolveLimitError, solve_sudoku
 from app.services.image_processor import ScanError, decode_image, find_grid_corners, warp_perspective, split_cells, extract_board
 from app.utils.helpers import is_valid_sudoku_board, find_conflicts
 
@@ -36,8 +36,11 @@ def solve():
     if conflicts:
         return error("The board has conflicting givens.", 422, conflicts=conflicts)
 
-    # solve_sudoku modifies its argument in place, so pass it a copy
-    solution = solve_sudoku([row[:] for row in board])
+    try:
+        # solve_sudoku modifies its argument in place, so pass it a copy
+        solution = solve_sudoku([row[:] for row in board])
+    except SolveLimitError:
+        return error("The puzzle is too hard to solve within the time limit.", 422)
 
     if solution is None:
         return error("The provided Sudoku puzzle has no valid solution.", 422)

@@ -8,7 +8,7 @@ from app.routes import sudoku_routes
 from app.services import ocr
 from main import create_app
 
-from .boards import PUZZLE, SOLUTION, empty_board, unsolvable_board
+from .boards import HARD_UNSOLVABLE, PUZZLE, SOLUTION, empty_board, unsolvable_board
 
 
 @pytest.fixture
@@ -66,6 +66,10 @@ def test_solve_conflicting_givens(client):
 def test_solve_unsolvable(client):
     body = assert_error(solve(client, unsolvable_board()), 422)
     assert "conflicts" not in body
+
+
+def test_solve_gives_up_on_hopeless_board(client):
+    assert_error(solve(client, HARD_UNSOLVABLE), 422)
 
 
 def test_scan_without_file(client):

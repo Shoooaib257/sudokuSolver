@@ -1,9 +1,11 @@
+import time
+
 import pytest
 
-from app.services.solver import solve_sudoku
+from app.services.solver import SolveLimitError, iter_solutions, solve_sudoku
 from app.utils.helpers import find_conflicts, is_valid_sudoku_board
 
-from .boards import PUZZLE, SOLUTION, empty_board, unsolvable_board
+from .boards import HARD_PUZZLE, HARD_UNSOLVABLE, PUZZLE, SOLUTION, empty_board, unsolvable_board
 
 
 def test_solves_known_puzzle():
@@ -11,7 +13,31 @@ def test_solves_known_puzzle():
 
 
 def test_unsolvable_board_returns_none():
-    assert solve_sudoku(unsolvable_board()) is None
+    board = unsolvable_board()
+    assert solve_sudoku(board) is None
+    assert board == unsolvable_board()
+
+
+def test_hard_puzzle_is_fast():
+    start = time.perf_counter()
+    solution = solve_sudoku([row[:] for row in HARD_PUZZLE])
+    assert time.perf_counter() - start < 2
+    assert solution is not None
+    assert find_conflicts(solution) == []
+    assert all(given in (0, value) for given_row, row in zip(HARD_PUZZLE, solution) for given, value in zip(given_row, row))
+
+
+def test_hopeless_board_gives_up_quickly():
+    start = time.perf_counter()
+    with pytest.raises(SolveLimitError):
+        solve_sudoku([row[:] for row in HARD_UNSOLVABLE])
+    assert time.perf_counter() - start < 3
+
+
+def test_iter_solutions_leaves_input_unchanged():
+    board = [row[:] for row in PUZZLE]
+    assert list(iter_solutions(board)) == [SOLUTION]
+    assert board == PUZZLE
 
 
 def test_valid_shapes():
