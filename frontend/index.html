@@ -7,6 +7,26 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+    <main>
+        <h1>Sudoku Solver</h1>
+        <p class="hint">Take or choose a photo of a puzzle, or type the digits into the grid.</p>
+
+        <label class="button" id="photo-label">
+            Scan a photo
+            <input type="file" id="photo" accept="image/*" capture="environment" class="visually-hidden">
+        </label>
+        <img id="preview" alt="Your puzzle photo" hidden>
+
+        <p id="message" role="status" aria-live="polite"></p>
+
+        <div id="grid" aria-label="Sudoku grid"></div>
+
+        <div class="actions">
+            <button type="button" id="solve">Solve</button>
+            <button type="button" id="edit" class="secondary" hidden>Edit</button>
+            <button type="button" id="clear" class="secondary">Clear</button>
+        </div>
+    </main>
     <script src="script.js"></script>
 </body>
 </html>

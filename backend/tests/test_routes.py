@@ -34,6 +34,28 @@ def scan(client, data):
     return client.post("/api/sudoku/scan", data={"image": (io.BytesIO(data), "puzzle.png")})
 
 
+def test_serves_page(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+    assert "<title>Sudoku Solver</title>" in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("path", ["/script.js", "/styles.css"])
+def test_serves_page_assets(client, path):
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.get_data()
+
+
+def test_health(client):
+    response = client.get("/api/health")
+
+    assert response.get_json() == {"name": "Sudoku Solver API", "version": "1.0", "status": "active"}
+
+
 def test_solve_success(client):
     response = solve(client, PUZZLE)
 

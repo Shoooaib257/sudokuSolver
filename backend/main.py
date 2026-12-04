@@ -3,12 +3,18 @@ import os
 from flask import Flask, jsonify
 from app.routes.sudoku_routes import sudoku_bp
 
-def create_app():
-    app = Flask(__name__)
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
 
-    # Root health check
+def create_app():
+    # The page and the API share an origin, so no CORS setup is needed
+    app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
+
     @app.route("/")
     def index():
+        return app.send_static_file("index.html")
+
+    @app.route("/api/health")
+    def health():
         return jsonify({
             "name": "Sudoku Solver API",
             "version": "1.0",

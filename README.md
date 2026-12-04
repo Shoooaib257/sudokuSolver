@@ -1,6 +1,6 @@
 # Sudoku Solver (Image-Based)
 
-A Flask API that reads a Sudoku puzzle from an image and solves it. The web frontend is not built yet.
+A web app that reads a Sudoku puzzle from a photo and solves it: a Flask API plus a plain HTML, CSS and JavaScript page.
 
 ## Tech Stack
 - Backend: Flask
@@ -29,10 +29,14 @@ The server and the tests run from `backend/`.
 cd backend && python main.py
 ```
 
-The API listens on port 5000. On macOS, AirPlay Receiver may already be using that port.
+Then open http://localhost:5000: scan a photo, correct any misread digits, and solve. You can also type a puzzle in by hand.
+
+The server listens on port 5000. On macOS, AirPlay Receiver may already be using that port.
 Set `FLASK_DEBUG=1` to turn on Flask's debugger. Leave it off on a shared network.
 
 ## API
+
+`GET /api/health` returns the service name, version and status.
 
 A **board** is a 9x9 list of integers: 0 is an empty cell, 1-9 are digits. Rows and columns are numbered from 0.
 
