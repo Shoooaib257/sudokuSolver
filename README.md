@@ -2,6 +2,8 @@
 
 A web app that reads a Sudoku puzzle from a photo and solves it: a Flask API plus a plain HTML, CSS and JavaScript page.
 
+**Live demo:** https://sudoku-solver-phi-red.vercel.app
+
 ## Tech Stack
 - Backend: Flask
 - Image processing: OpenCV
