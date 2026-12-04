@@ -1,23 +1,51 @@
+import logging
+
 import cv2
 import numpy as np
 from .ocr import recognize_digits_parallel
 
-def preprocess_image(file):
-    # Convert uploaded file to OpenCV image
+logger = logging.getLogger(__name__)
+
+# Side of the straightened grid in pixels. A multiple of 9, so cells don't drift,
+# and large enough (50 px per cell) for thin strokes to survive clean_cell.
+WARPED_SIZE = 450
+
+# Grid detection runs on a copy whose longer side is at most this
+DETECTION_MAX_SIDE = 900
+
+# A grid candidate must cover this fraction of the image...
+MIN_GRID_AREA_FRACTION = 0.1
+# ...and each of its 10 horizontal and 10 vertical lines must be at least this complete
+MIN_LINE_COVERAGE = 0.5
+# Only the largest candidates are scored
+MAX_CANDIDATES = 12
+
+
+class ScanError(ValueError):
+    """The uploaded image can't be read as a Sudoku grid."""
+
+
+def decode_image(file):
+    """Read an uploaded file into a colour OpenCV image."""
     file_bytes = np.frombuffer(file.read(), np.uint8)
-    img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+    # imdecode raises on an empty buffer instead of returning None
+    img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR) if file_bytes.size else None
 
     if img is None:
-        raise ValueError("Invalid image")
+        raise ScanError("Invalid image")
 
-    # Convert to grayscale
+    return img
+
+
+def threshold(img):
+    """Binary image with lines and digits white on black."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
     # Blur to reduce noise
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
 
     # Adaptive threshold (important for varying lighting)
-    thresh = cv2.adaptiveThreshold(
+    return cv2.adaptiveThreshold(
         blur,
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
@@ -26,57 +54,69 @@ def preprocess_image(file):
         2
     )
 
-    return thresh
 
-def find_largest_contour(thresh):
-    contours, _ = cv2.findContours(
-        thresh,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
+def candidate_quads(thresh):
+    """Large convex 4-cornered shapes, including ones nested inside others."""
+    contours, _ = cv2.findContours(thresh, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
 
-    if not contours:
-        raise ValueError("No contours found")
-
-    # Filter for contours that could be the Sudoku grid
-    # A Sudoku grid should be large and roughly square
-    potential_grids = []
+    quads = []
     for cnt in contours:
-        area = cv2.contourArea(cnt)
-        if area < 1000: # Ignore very small contours
+        if cv2.contourArea(cnt) < MIN_GRID_AREA_FRACTION * thresh.size:
             continue
-            
+
         perimeter = cv2.arcLength(cnt, True)
-        approx = cv2.approxPolyDP(cnt, 0.02 * perimeter, True)
-        
-        # We want something with 4 corners (or close to it)
-        if len(approx) >= 4 and len(approx) <= 6:
-            # Check aspect ratio
-            x, y, w, h = cv2.boundingRect(cnt)
-            aspect_ratio = float(w) / h
-            if 0.8 <= aspect_ratio <= 1.2:
-                potential_grids.append(cnt)
+        for epsilon in (0.02, 0.05):
+            approx = cv2.approxPolyDP(cnt, epsilon * perimeter, True)
+            if len(approx) == 4:
+                break
 
-    if not potential_grids:
-        # Fallback to the largest contour if no square-like contour found
-        return max(contours, key=cv2.contourArea)
+        if len(approx) == 4 and cv2.isContourConvex(approx):
+            quads.append(approx)
 
-    # Return the largest among the potential grids
-    largest = max(potential_grids, key=cv2.contourArea)
+    return sorted(quads, key=cv2.contourArea, reverse=True)[:MAX_CANDIDATES]
 
-    return largest
 
-def get_corners(contour):
-    perimeter = cv2.arcLength(contour, True)
-    approx = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
+def line_coverage(img, corners):
+    """
+    Straighten the candidate and measure how much of each expected Sudoku line
+    is present. Returns 20 fractions: 10 horizontal and 10 vertical lines.
+    """
+    binary = threshold(warp_perspective(img, corners))
+    cell = WARPED_SIZE // 9
 
-    if len(approx) != 4:
-        # Try a slightly different approximation if 4 corners not found
-        approx = cv2.approxPolyDP(contour, 0.05 * perimeter, True)
-        if len(approx) != 4:
-            raise ValueError(f"Could not find 4 corners, found {len(approx)}")
+    coverage = []
+    for lines in (binary, binary.T):
+        for k in range(10):
+            pos = min(k * cell, WARPED_SIZE - 1)
+            band = lines[max(pos - 5, 0):pos + 6]
+            coverage.append(float((band > 0).any(axis=0).mean()))
 
-    return approx
+    return coverage
+
+
+def find_grid_corners(img):
+    """Return the grid's 4 corners, in the coordinates of the full-size image."""
+    # The blur and threshold windows are a few pixels wide, so on a large image
+    # thick lines turn hollow. Detect on a shrunk copy instead.
+    scale = min(1.0, DETECTION_MAX_SIDE / max(img.shape[:2]))
+    small = img if scale == 1.0 else cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+    # A desk edge or page border is also a large 4-cornered shape, so pick the
+    # candidate whose lines sit where a 9x9 grid's lines should be
+    best, best_rank = None, None
+    for quad in candidate_quads(threshold(small)):
+        coverage = line_coverage(small, quad)
+        if min(coverage) < MIN_LINE_COVERAGE:
+            continue
+
+        rank = (round(sum(coverage) / len(coverage), 2), cv2.contourArea(quad))
+        if best_rank is None or rank > best_rank:
+            best, best_rank = quad, rank
+
+    if best is None:
+        raise ScanError("No Sudoku grid found in the image")
+
+    return (best / scale).astype(np.float32)
 
 def order_points(pts):
     pts = pts.reshape(4, 2)
@@ -96,17 +136,7 @@ def warp_perspective(image, corners):
     rect = order_points(corners)
     (tl, tr, br, bl) = rect
 
-    width = max(
-        int(np.linalg.norm(br - bl)),
-        int(np.linalg.norm(tr - tl))
-    )
-    height = max(
-        int(np.linalg.norm(tr - br)),
-        int(np.linalg.norm(tl - bl))
-    )
-
-    # Use a fixed size for the warped image to make cell splitting consistent
-    side = max(width, height)
+    side = WARPED_SIZE
     dst = np.array([
         [0, 0],
         [side - 1, 0],
@@ -171,14 +201,11 @@ def clean_cell(cell):
 
     largest = max(contours, key=cv2.contourArea)
     
-    # Debug for a specific cell that we expect to have a digit
-    # if h > 0: # just to have access to i, j if we passed them, but we don't.
-    
     # Relaxed HEURISTICS:
     area = cv2.contourArea(largest)
     x, y, w_box, h_box = cv2.boundingRect(largest)
     
-    if area < (h * w * 0.03): # Relaxed from 0.05
+    if area < (h * w * 0.02):  # a thin "1" covers under 3% of the cell
         return None
 
     if h_box < (h * 0.25): # Relaxed from 0.3
@@ -212,10 +239,6 @@ def clean_cell(cell):
 
     return canvas
 
-def is_cell_empty(cell):
-    # This is now handled within clean_cell returning None
-    return cell is None
-
 def extract_board(cells):
     non_empty_cells = []
 
@@ -223,13 +246,9 @@ def extract_board(cells):
         for j in range(9):
             cleaned = clean_cell(cells[i][j])
             if cleaned is not None:
-                print(f"Cell {i},{j} detected as NON-EMPTY")
                 non_empty_cells.append((i, j, cleaned))
-            else:
-                # print(f"Cell {i},{j} detected as EMPTY")
-                pass
 
-    print(f"Total non-empty cells found: {len(non_empty_cells)}")
+    logger.debug("Non-empty cells found: %d", len(non_empty_cells))
     # Use parallel OCR for non-empty cells
     board = recognize_digits_parallel(non_empty_cells)
 
