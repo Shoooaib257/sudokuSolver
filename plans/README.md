@@ -12,7 +12,7 @@ expected test counts in each plan come from those runs.
 |---|---|---|---|---|
 | [001](001-scan-robustness-tests.md) | Scan tests for resized, tilted and surrounded images | M | — | DONE |
 | [002](002-detect-grid-on-shrunk-copy.md) | Find the grid on a shrunk copy so large photos work | S | 001 | DONE |
-| [003](003-pick-grid-by-line-pattern.md) | Pick the grid by its line pattern, not by size | M | 001, 002 | TODO |
+| [003](003-pick-grid-by-line-pattern.md) | Pick the grid by its line pattern, not by size | M | 001, 002 | DONE |
 | [004](004-bounded-fast-solver.md) | Fast solver with a step limit | M | — | TODO |
 | [005](005-reject-multiple-solutions.md) | Reject puzzles with more than one solution | S | 004 | TODO |
 

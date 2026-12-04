@@ -20,11 +20,7 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 pytestmark = pytest.mark.skipif(not os.path.exists(MODEL_PATH), reason="digit model not trained")
 
 # Remove a name from here when its failure is fixed (strict xfail forces this)
-SURROUNDINGS = "plan 003: the outermost shape is taken as the grid"
 KNOWN_FAILURES = {
-    "page_frame": SURROUNDINGS,
-    "grey_desk": SURROUNDINGS,
-    "grey_desk_large": SURROUNDINGS,
 }
 
 

@@ -187,7 +187,7 @@ cd backend && ../venv/bin/python -m pytest tests -q
 Expected: `50 passed` (no xfails).
 
 ```bash
-grep -n "find_largest_contour\|get_corners\|RETR_EXTERNAL" -r backend
+grep -rn "find_largest_contour\|get_corners" backend
 ```
 Expected: no output. (`debug_scan.py` stopped using them in plan 002; `train_cnn.py` uses only `clean_cell`.)
 

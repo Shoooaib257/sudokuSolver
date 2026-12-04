@@ -13,6 +13,13 @@ WARPED_SIZE = 450
 # Grid detection runs on a copy whose longer side is at most this
 DETECTION_MAX_SIDE = 900
 
+# A grid candidate must cover this fraction of the image...
+MIN_GRID_AREA_FRACTION = 0.1
+# ...and each of its 10 horizontal and 10 vertical lines must be at least this complete
+MIN_LINE_COVERAGE = 0.5
+# Only the largest candidates are scored
+MAX_CANDIDATES = 12
+
 
 class ScanError(ValueError):
     """The uploaded image can't be read as a Sudoku grid."""
@@ -48,6 +55,45 @@ def threshold(img):
     )
 
 
+def candidate_quads(thresh):
+    """Large convex 4-cornered shapes, including ones nested inside others."""
+    contours, _ = cv2.findContours(thresh, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+
+    quads = []
+    for cnt in contours:
+        if cv2.contourArea(cnt) < MIN_GRID_AREA_FRACTION * thresh.size:
+            continue
+
+        perimeter = cv2.arcLength(cnt, True)
+        for epsilon in (0.02, 0.05):
+            approx = cv2.approxPolyDP(cnt, epsilon * perimeter, True)
+            if len(approx) == 4:
+                break
+
+        if len(approx) == 4 and cv2.isContourConvex(approx):
+            quads.append(approx)
+
+    return sorted(quads, key=cv2.contourArea, reverse=True)[:MAX_CANDIDATES]
+
+
+def line_coverage(img, corners):
+    """
+    Straighten the candidate and measure how much of each expected Sudoku line
+    is present. Returns 20 fractions: 10 horizontal and 10 vertical lines.
+    """
+    binary = threshold(warp_perspective(img, corners))
+    cell = WARPED_SIZE // 9
+
+    coverage = []
+    for lines in (binary, binary.T):
+        for k in range(10):
+            pos = min(k * cell, WARPED_SIZE - 1)
+            band = lines[max(pos - 5, 0):pos + 6]
+            coverage.append(float((band > 0).any(axis=0).mean()))
+
+    return coverage
+
+
 def find_grid_corners(img):
     """Return the grid's 4 corners, in the coordinates of the full-size image."""
     # The blur and threshold windows are a few pixels wide, so on a large image
@@ -55,59 +101,22 @@ def find_grid_corners(img):
     scale = min(1.0, DETECTION_MAX_SIDE / max(img.shape[:2]))
     small = img if scale == 1.0 else cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
-    corners = get_corners(find_largest_contour(threshold(small)))
+    # A desk edge or page border is also a large 4-cornered shape, so pick the
+    # candidate whose lines sit where a 9x9 grid's lines should be
+    best, best_rank = None, None
+    for quad in candidate_quads(threshold(small)):
+        coverage = line_coverage(small, quad)
+        if min(coverage) < MIN_LINE_COVERAGE:
+            continue
 
-    return (corners / scale).astype(np.float32)
+        rank = (round(sum(coverage) / len(coverage), 2), cv2.contourArea(quad))
+        if best_rank is None or rank > best_rank:
+            best, best_rank = quad, rank
 
-def find_largest_contour(thresh):
-    contours, _ = cv2.findContours(
-        thresh,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
-
-    if not contours:
+    if best is None:
         raise ScanError("No Sudoku grid found in the image")
 
-    # Filter for contours that could be the Sudoku grid
-    # A Sudoku grid should be large and roughly square
-    potential_grids = []
-    for cnt in contours:
-        area = cv2.contourArea(cnt)
-        if area < 1000: # Ignore very small contours
-            continue
-            
-        perimeter = cv2.arcLength(cnt, True)
-        approx = cv2.approxPolyDP(cnt, 0.02 * perimeter, True)
-        
-        # We want something with 4 corners (or close to it)
-        if len(approx) >= 4 and len(approx) <= 6:
-            # Check aspect ratio
-            x, y, w, h = cv2.boundingRect(cnt)
-            aspect_ratio = float(w) / h
-            if 0.8 <= aspect_ratio <= 1.2:
-                potential_grids.append(cnt)
-
-    if not potential_grids:
-        # Fallback to the largest contour if no square-like contour found
-        return max(contours, key=cv2.contourArea)
-
-    # Return the largest among the potential grids
-    largest = max(potential_grids, key=cv2.contourArea)
-
-    return largest
-
-def get_corners(contour):
-    perimeter = cv2.arcLength(contour, True)
-    approx = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
-
-    if len(approx) != 4:
-        # Try a slightly different approximation if 4 corners not found
-        approx = cv2.approxPolyDP(contour, 0.05 * perimeter, True)
-        if len(approx) != 4:
-            raise ScanError(f"Could not find the grid's 4 corners, found {len(approx)}")
-
-    return approx
+    return (best / scale).astype(np.float32)
 
 def order_points(pts):
     pts = pts.reshape(4, 2)
