@@ -3,11 +3,16 @@ import os
 from flask import Flask, jsonify
 from app.routes.sudoku_routes import sudoku_bp
 
-FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
+PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public")
+
+# Vercel rejects request bodies over 4.5 MB; the page shrinks photos well below this
+MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 
 def create_app():
-    # The page and the API share an origin, so no CORS setup is needed
-    app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
+    # The page and the API share an origin, so no CORS setup is needed.
+    # On Vercel, public/ is served by the CDN; locally Flask serves it.
+    app = Flask(__name__, static_folder=PUBLIC_DIR, static_url_path="")
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
     @app.route("/")
     def index():
@@ -20,6 +25,10 @@ def create_app():
             "version": "1.0",
             "status": "active"
         })
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return jsonify({"status": "error", "message": "The photo is too large. The limit is 4 MB."}), 413
 
     # Register blueprints with prefix for better versioning/grouping
     app.register_blueprint(sudoku_bp, url_prefix="/api/sudoku")
