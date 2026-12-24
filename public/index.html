@@ -3,30 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
     <title>Sudoku Solver</title>
+    <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <main>
-        <h1>Sudoku Solver</h1>
-        <p class="hint">Take or choose a photo of a puzzle, or type the digits into the grid.</p>
+        <header>
+            <h1>Sudoku <span>Solved</span></h1>
+            <p class="hint-text">Scan a photo of a puzzle, or type the digits in and play.</p>
+        </header>
 
-        <label class="button" id="photo-label">
-            Scan a photo
-            <input type="file" id="photo" accept="image/*" capture="environment" class="visually-hidden">
-        </label>
-        <img id="preview" alt="Your puzzle photo" hidden>
+        <section class="panel" aria-label="Controls">
+            <p id="message" role="status" aria-live="polite"></p>
 
-        <p id="message" role="status" aria-live="polite"></p>
+            <div class="actions">
+                <label class="button" id="photo-label">
+                    Scan a photo
+                    <input type="file" id="photo" accept="image/*" capture="environment" class="visually-hidden">
+                </label>
+                <button type="button" id="sample" class="secondary">Try a sample</button>
+                <button type="button" id="solve">Solve</button>
+                <button type="button" id="hint" class="secondary">Hint</button>
+                <button type="button" id="edit" class="secondary" hidden>Edit</button>
+                <button type="button" id="clear" class="secondary">Clear</button>
+            </div>
 
-        <div id="grid" aria-label="Sudoku grid"></div>
+            <div id="photo-frame" hidden>
+                <img id="preview" alt="Your puzzle photo">
+                <div class="beam" aria-hidden="true"></div>
+            </div>
+        </section>
 
-        <div class="actions">
-            <button type="button" id="solve">Solve</button>
-            <button type="button" id="edit" class="secondary" hidden>Edit</button>
-            <button type="button" id="clear" class="secondary">Clear</button>
-        </div>
+        <section class="board" aria-label="Puzzle">
+            <div id="sheet">
+                <div id="grid" aria-label="Sudoku grid"></div>
+                <div id="wave" aria-hidden="true"></div>
+            </div>
+            <div id="pad" aria-label="Number pad"></div>
+        </section>
     </main>
     <script src="script.js"></script>
+    <script src="intro.js"></script>
 </body>
 </html>

@@ -33,7 +33,9 @@ The server and the tests run from `backend/`.
 cd backend && python main.py
 ```
 
-Then open http://localhost:5000: scan a photo, correct any misread digits, and solve. You can also type a puzzle in by hand.
+Then open http://localhost:5000: scan a photo, correct any misread digits, and solve. You can also play: type digits or use the number pad, ask for a one-digit hint, or load the sample puzzle. A short intro plays once per visit; it's skipped if your device asks for reduced motion.
+
+The title font is [Anton](public/fonts/OFL.txt), under the SIL Open Font License.
 
 The server listens on port 5000. On macOS, AirPlay Receiver may already be using that port.
 Set `FLASK_DEBUG=1` to turn on Flask's debugger. Leave it off on a shared network.

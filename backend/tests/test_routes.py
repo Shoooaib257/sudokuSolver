@@ -42,7 +42,7 @@ def test_serves_page(client):
     assert "<title>Sudoku Solver</title>" in response.get_data(as_text=True)
 
 
-@pytest.mark.parametrize("path", ["/script.js", "/styles.css"])
+@pytest.mark.parametrize("path", ["/script.js", "/intro.js", "/styles.css", "/fonts/Anton-Regular.ttf"])
 def test_serves_page_assets(client, path):
     response = client.get(path)
 
